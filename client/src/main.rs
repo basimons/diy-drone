@@ -80,7 +80,9 @@ fn send_test(port: &str, baud: u32, per_second: u32) -> anyhow::Result<()> {
                 bytes_sent as f64 / seconds
             );
         }
-        next += period;
+        // After a stall (laptop busy, write blocked) carry on from now: catching up would send a burst, and a full
+        // ExpressLRS Airport buffer throws away all 64 bytes in it.
+        next = (next + period).max(Instant::now());
         std::thread::sleep(next.saturating_duration_since(Instant::now()));
     }
     return Ok(());

@@ -68,7 +68,9 @@ cargo run -p drone-client -- send-test /dev/ttyUSB0 9600 20    # laptop: port, b
 
 Both sides need the same baud rate. Without any hardware, two linked virtual ports stand in for the cable:
 `socat pty,raw,echo=0,link=/tmp/drone pty,raw,echo=0,link=/tmp/laptop`, then
-`cargo run -p drone-fc --bin link-listen -- /tmp/drone` and `cargo run -p drone-client -- send-test /tmp/laptop`.
+`cargo run -p drone-fc --bin link-listen -- /tmp/drone` and `cargo run -p drone-client -- send-test /tmp/laptop`. Restart `socat` too
+when restarting either program: the serial library opens a port exclusively, and on these virtual ports that lasts as
+long as `socat` runs.
 
 ## Status
 

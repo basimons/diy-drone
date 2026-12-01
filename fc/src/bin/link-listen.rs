@@ -12,13 +12,17 @@ use drone_link::time::SessionTime;
 use std::io::{ErrorKind, Read};
 use std::time::{Duration, Instant};
 
+/// A forward jump this big is taken as the sender starting again, not as that many messages lost: 50 s at 20 per
+/// second.
+const RESTART_GAP: u16 = 1000;
+
 #[derive(Clone, Copy, Default)]
 struct Counts {
     bytes: u64,
     intact: u64,
-    skipped: u64, // gaps in the Sequence numbers
-    late: u64,    // filled a gap after all
-    duplicate: u64,
+    skipped: u64,          // gaps in the Sequence numbers
+    late: u64,             // filled a gap after all
+    restarts: u64,         // the sender started again from Sequence 0
     damaged_frames: u64,   // bad COBS, CRC, length: noise or dropped bytes on the line
     invalid_messages: u64, // intact packet, but not a message this build knows
 }
@@ -47,6 +51,7 @@ fn main() -> anyhow::Result<()> {
     let mut last_message = None;
     let mut last_error = None;
     let mut next_print = started + Duration::from_secs(1);
+    let mut first_frame = true; // starting mid-stream, the first frame is only the tail of one
     let mut buffer = [0u8; 256];
     loop {
         let read = match serial.read(&mut buffer) {
@@ -57,8 +62,10 @@ fn main() -> anyhow::Result<()> {
         total.bytes += read as u64;
         let mut chunk = &buffer[..read];
         while let Some(packet) = decoder.next_packet(&mut chunk) {
+            let first = core::mem::take(&mut first_frame);
             let packet = match packet {
                 Ok(packet) => packet,
+                Err(_) if first => continue,
                 Err(error) => {
                     total.damaged_frames += 1;
                     last_error = Some(error.to_string());
@@ -66,10 +73,25 @@ fn main() -> anyhow::Result<()> {
                 }
             };
             let now = SessionTime(started.elapsed().as_micros() as u32); // wraps after 71 minutes, as it may
-            match arrivals.on_receive(packet.sequence(), false, now) {
-                Arrival::Newest { skipped } => total.skipped += u64::from(skipped),
-                Arrival::Late => total.late += 1,
-                Arrival::Duplicate | Arrival::TooOld => total.duplicate += 1,
+            // A serial line or radio keeps order and never delivers twice, so going back means a restarted sender.
+            let restarted = match arrivals.on_receive(packet.sequence(), false, now) {
+                Arrival::Newest { skipped } => {
+                    let restarted = skipped >= RESTART_GAP;
+                    if !restarted {
+                        total.skipped += u64::from(skipped);
+                    }
+                    restarted
+                }
+                Arrival::Late => {
+                    total.late += 1;
+                    false
+                }
+                Arrival::Duplicate | Arrival::TooOld => true,
+            };
+            if restarted {
+                total.restarts += 1;
+                arrivals = AckTracker::new();
+                arrivals.on_receive(packet.sequence(), false, now);
             }
             match Message::decode(&packet) {
                 Ok(message) => {
@@ -94,8 +116,11 @@ fn main() -> anyhow::Result<()> {
                 total.lost(),
                 total.damaged_frames
             );
-            if total.duplicate > 0 || total.invalid_messages > 0 {
-                print!(", {} duplicate, {} unknown", total.duplicate, total.invalid_messages);
+            if total.restarts > 0 || total.invalid_messages > 0 {
+                print!(
+                    ", {} sender restarts, {} unknown",
+                    total.restarts, total.invalid_messages
+                );
             }
             match &last_message {
                 Some((sequence, message)) => print!(" | last: #{sequence} {message:?}"),
