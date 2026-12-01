@@ -112,7 +112,11 @@ Automatic safety actions: when something goes wrong that the pilot can't fix in 
 ## 5. Bring-up milestones
 
 1. Pi + RT kernel: measure jitter with `cyclictest` on the isolated core.
-2. IMU over SPI at 1 kHz+, check noise with the motors off and then on (props off).
+2. IMU over SPI at 1 kHz+, check noise with the motors off and then on (props off). Motors off done 2026-12-01 with
+   `imu-noise` (fc/src/bin): lying still, gyro noise (standard deviation) 0.10–0.15 °/s and a fixed offset of up to
+   0.44 °/s per axis (to subtract at startup), accelerometer noise 0.002 g. Reading all 14 bytes takes 65–80 µs at
+   5 MHz SPI (175 µs at 1 MHz); the loop woke at most 5 µs late. The first 1–2 ms after the gyro switches on read up
+   to 40 °/s, so the driver waits 100 ms before the first read.
 3. Our protocol through the radios in Airport mode, values shown live; measure throughput with LinkTest (protocol.md §8).
 4. Motors spin individually from code (**props off**). Check direction and order.
 5. Protection tests, all props off.
