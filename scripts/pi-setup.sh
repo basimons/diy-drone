@@ -4,7 +4,8 @@
 #
 #   scripts/pi-setup.sh [user@host] [--measure]
 #
-# Before the first run (see drone-design.md §4): SSH key login works (ssh-copy-id) and sudo needs no password.
+# Before the first run: SSH key login works (ssh-copy-id user@host) and sudo needs no password (the script prints
+# the command for that when it isn't set up yet).
 # --measure: afterwards, run the 1 kHz timing test (cyclictest) on core 3 for 60 s with load on cores 0-2.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -54,19 +55,25 @@ cmdline=/boot/firmware/cmdline.txt
 isolation="isolcpus=domain,managed_irq,3 irqaffinity=0-2"
 reboot=false
 
-sudo -n DEBIAN_FRONTEND=noninteractive apt-get update -q >&2
-sudo -n DEBIAN_FRONTEND=noninteractive apt-get full-upgrade -y -q >&2
+# </dev/null: apt must never read this script (its standard input) as answers. confold: keep our edited config files.
+apt="sudo -n DEBIAN_FRONTEND=noninteractive apt-get -y -q -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold"
+$apt update >&2 </dev/null
+$apt full-upgrade >&2 </dev/null
 # RT kernel, timing test (cyclictest) + load generator, sensor test tools.
-sudo -n DEBIAN_FRONTEND=noninteractive apt-get install -y -q linux-image-rpi-v8-rt rt-tests stress-ng i2c-tools python3-spidev >&2
+$apt install linux-image-rpi-v8-rt rt-tests stress-ng i2c-tools python3-spidev >&2 </dev/null
 
 if ! grep -q '^kernel=kernel8_rt.img' "$config"; then
+    # The Pi 5 has no fallback: pointing config.txt at a missing kernel means it won't boot.
+    [ -f /boot/firmware/kernel8_rt.img ] || { echo "RT kernel not installed: /boot/firmware/kernel8_rt.img missing" >&2; exit 1; }
     sudo -n cp "$config" "$config.before-rt"
-    printf '\n# PREEMPT_RT kernel for the flight loop; remove this line to go back to kernel_2712.img\nkernel=kernel8_rt.img\n' \
+    printf '\n[all]\n# PREEMPT_RT kernel for the flight loop; remove this line to go back to kernel_2712.img\nkernel=kernel8_rt.img\n' \
         | sudo -n tee -a "$config" >/dev/null
     reboot=true
 fi
 
-if ! grep -q 'isolcpus=' "$cmdline"; then
+if grep -q 'isolcpus=' "$cmdline" && ! grep -qF "$isolation" "$cmdline"; then
+    echo "cmdline.txt already has a different isolcpus=, not touching it: $(cat "$cmdline")" >&2
+elif ! grep -q 'isolcpus=' "$cmdline"; then
     sudo -n cp "$cmdline" "$cmdline.before-isol"
     sudo -n sed -i "1 s/\$/ $isolation/" "$cmdline"
     reboot=true

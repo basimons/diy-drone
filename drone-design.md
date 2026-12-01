@@ -120,7 +120,7 @@ Automatic safety actions: when something goes wrong that the pilot can't fix in 
 ### Timing measurements (milestone 1, 2026-11-03)
 
 `cyclictest` waking every 1 ms at priority 90 (`-m -p 90 -i 1000`); numbers are how late it woke, in µs
-(microseconds). "Load" = `stress-ng --cpu --vm 2 --vm-bytes 256M --hdd 1` (processor, memory and SD card at once).
+(microseconds). "Load" = `stress-ng --cpu 3 --vm 2 --vm-bytes 256M --hdd 1` (processor, memory and SD card at once).
 
 | Setup | Avg | Max |
 |---|---|---|
