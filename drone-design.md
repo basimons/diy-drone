@@ -34,21 +34,21 @@ A 5-inch quadcopter, built for fun and for learning, where a **single Raspberry 
 
 | # | Part | Spec to look for | Where | ~€ |
 |---|------|------------------|-------|----|
-| 1 | Raspberry Pi 5 | ✅ **1 GB** (2026 RAM prices make 4/8 GB €150+) + official Active Cooler + 32 GB A2 microSD. 1 GB is fine for headless OS + flight code; compile on the laptop (cross-compile) or add swap | RaspberryStore.nl (approved reseller) | 66 + SD |
+| 1 | Raspberry Pi 5 | ✅ **2 GB** (2026 RAM prices make 4/8 GB €150+) + official Active Cooler. 64 GB A2 microSD. 2 GB is plenty for headless OS + flight code; still compile on the laptop (cross-compile), as building on the Pi is slow | RaspberryStore.nl (approved reseller) | 66 + SD |
 | 2 | Frame | ✅ **Mark4 5" (225 mm, 5 mm arms), "Mark4 5IN" variant**. Pi sits on 10–15 mm standoffs above top plate (overhangs; must be above prop plane) | Ali | 22 |
 | 3 | Motors ×4 | ✅ **Samguk Series Wei 2207 2300KV, 4pcs** (gentler choice for a ~540 g drone on 4S) | Ali | 39 |
 | 4 | 4-in-1 ESC | ✅ **YSIDO BLS-45A 4in1 (ESC only, not the FC option)**, BLHeli_S, 30.5 mm, XT60 + capacitor included. Not Bluejay; reflash if it arrives with Bluejay | Ali | 36 |
 | 5 | Props | 5" tri-blade, 3–4 packs | Ali | 8 |
-| 6 | IMU | ✅ **LSM6DSV + QMC6309 module (SlimeVR style), 1pcs**. SPI pins + INT1/INT2; compass bonus. Check VCC pin/voltage on arrival | Ali | 8 |
-| 7 | Barometer | ✅ **ICGOICIC BMP390 module**, I2C | Ali | 6 |
+| 6 | IMU | ✅ **LSM6DSV + QMC6309 module (SlimeVR style), 1pcs**. SPI pins + INT1/INT2; compass bonus. Power pin **3V3, 3.3 V only** (no regulator seen; chip max 3.6 V): feed from Pi 3.3 V. In SPI mode SCL = clock, SDA = MOSI, SDO = MISO, CS = chip select. OCS/OSDO (aux SPI) and SCX/SDX (aux I2C to the compass) unused for now. Header pins need soldering | Ali | 8 |
+| 7 | Barometer | ✅ **ICGOICIC BMP390 module**, I2C. Arrived with a **BMP388** on it (chip ID 0x50, the BMP390's predecessor: same registers, a bit noisier). Board labels use SPI names: SDI = SDA, SCK = SCL. CS has no pull-up: tie CS to VCC (else it may start in SPI mode) and SDO to GND (address 0x76) | Ali | 6 |
 | 8 | Power monitor | ✅ **TENSTAR INA226 (CJMCU-226), 2 pcs**. Used for **voltage only** via the VBS pin (onboard shunt is only good to ~1 A). Current sensing later via the ESC current pad | Ali | 4 |
 | 12 | Charger | ✅ **Haisito/HTRC C150** (AC/DC, 150 W, LiPo bag included) | Amazon.fr | 60 |
 | 13 | Batteries ×2 | ✅ **OVONIC 4S 1550 mAh 100C, XT60** | Amazon.fr | 40 |
-| 9 | BEC | ✅ **Generic UBEC, 7A option** (5.5–35 V in, 6 A continuous, 5.25 V out, 18 g). Measure output before connecting the Pi | Ali | 6 |
-| 10+11 | RC link | ✅ **Jumper "ELRS TX RX" set**: AION Nano T-Pro TX module (5–8.4 V in) + AION RX Mini receiver (3.5–6 V). **No handheld:** PS5 controller → laptop (later Android phone) → USB-serial adapter → TX module | Ali | 49 |
+| 9 | BEC | ✅ **Generic UBEC, 7A option** (5.5–35 V in, 6 A continuous, 5.25 V out, 18 g). Measured **5.07 V** with no load (Pi 5 warns below ~4.63 V): use short 22 AWG wires to both 5 V pins and check `vcgencmd pmic_read_adc EXT5V_V` / `get_throttled` under load | Ali | 6 |
+| 10+11 | RC link | ✅ **Jumper "ELRS TX RX" set**: AION Nano T-Pro TX module (ESP32; label on the module says 6–8.4 V in, spec sheet 5–8.4 V; 8 unlabelled pin sockets, pinout not published; measured, counting from the left with the label facing you: 1 = S.port data, 2 = GND, 3 = power in, 4–8 unknown) + AION RX Mini receiver (3.5–6 V). **No handheld:** PS5 controller → laptop (later Android phone) → USB-serial adapter → TX module | Ali | 49 |
 | 11a | USB-serial adapter | ✅ **FT232RL USB-TTL (Type-C), jumper set to 3.3 V**. Chosen over CP2102 because it hits CRSF's 400 000 baud exactly. Half-duplex wiring: adapter TX → 1 kΩ → module S.port; adapter RX → module S.port directly; GND common. Software discards the echo | Ali | 5 |
 | 11d | Resistor kit | ✅ 1/4 W metal film, 30 values (300 pcs, box). Includes 1 kΩ | Ali | 4.5 |
-| 11b | TX module power | ✅ **MT3608 Type-C step-up, 3 pcs**, set to ~7.4 V with a multimeter *before* connecting. Use a USB-A→C cable | Ali | 2 |
+| 11b | TX module power | ✅ **MT3608 Type-C step-up, 3 pcs**, set to ~7.4 V with a multimeter *before* connecting (one done: 7.4 V; came at 11.5 V). Use a USB-A→C cable: with USB-C→C the charger never switches on, so 0 V out | Ali | 2 |
 | 11c | Multimeter | ✅ **ANENG SZ304** | Ali | 11 |
 | 5 | Props (bought) | ✅ **16 pcs (8 pairs) 5150 tri-blade, PC, 5 mm hole** | Ali | 7 |
 | 14 | Misc | ✅ YSIDO ShortSaver 2 smoke stopper · M2.5 nylon standoff kit (Pi holes are M2.5) · 120 pcs Dupont jumper kit · 22 AWG silicone wire red+black 5 m · heat-shrink kit · 3 mm foam pads (IMU soft-mount). LiPo bag comes with the charger | Ali | 22 |
@@ -82,8 +82,12 @@ Notes:
 
 ## 4. Software architecture
 
-**OS:** Raspberry Pi OS Lite 64-bit with a PREEMPT_RT kernel.
-Boot args: `isolcpus=3 nohz_full=3 rcu_nocbs=3 irqaffinity=0-2`, CPU governor `performance`.
+**OS:** Raspberry Pi OS Lite 64-bit (Debian 13) with Raspberry Pi's ready-made PREEMPT_RT kernel
+(`linux-image-rpi-v8-rt`, selected with `kernel=kernel8_rt.img` in `/boot/firmware/config.txt`).
+Set up a freshly imaged card with `scripts/pi-setup.sh` (does all of the below; `--measure` runs the timing test).
+Boot args in `cmdline.txt`: `isolcpus=domain,managed_irq,3 irqaffinity=0-2`. Not yet: CPU governor `performance`.
+`nohz_full=3 rcu_nocbs=3` (no timer tick / RCU callbacks on core 3) need a self-built kernel, as the ready-made
+one lacks `CONFIG_NO_HZ_FULL`. Passing `isolcpus=nohz,…` to it makes it drop `isolcpus` entirely.
 
 | Core | Job | Rate |
 |------|-----|------|
@@ -111,7 +115,26 @@ Automatic safety actions: when something goes wrong that the pilot can't fix in 
 
 ## 5. Bring-up milestones
 
-1. Pi + RT kernel: measure jitter with `cyclictest` on the isolated core.
+1. ✅ Pi + RT kernel: measure jitter with `cyclictest` on the isolated core. Done 2026-11-03, see below.
+
+### Timing measurements (milestone 1, 2026-11-03)
+
+`cyclictest` waking every 1 ms at priority 90 (`-m -p 90 -i 1000`); numbers are how late it woke, in µs
+(microseconds). "Load" = `stress-ng --cpu --vm 2 --vm-bytes 256M --hdd 1` (processor, memory and SD card at once).
+
+| Setup | Avg | Max |
+|---|---|---|
+| Stock kernel 6.18.50, idle, all cores | 2 | 10 |
+| Stock kernel, load, all cores | 9–13 | **6 785** |
+| RT kernel, idle, all cores | 2 | 8 |
+| RT kernel, load, all cores | 9–12 | 94–127 |
+| RT kernel, test on isolated core 3, load on cores 0–2 (3 min) | 4 | 153 |
+| RT kernel, test on core 1 among the load (comparison, 1 min) | 9 | 87 |
+
+The RT kernel removes the multi-millisecond stalls (on the stock kernel: about 7 skipped steps at 1 kHz). The
+remaining ~0.1–0.15 ms worst case is 15 % of a 1 kHz step, but 60 % of a 4 kHz step. Isolating core 3 halves the
+average but not the worst case: the cores share memory and cache, which isolation can't separate. `stress-ng` is
+far heavier than the drone's real load; re-measure with the real flight code and logging running.
 2. IMU over SPI at 1 kHz+, check noise with the motors off and then on (props off). Motors off done 2026-12-01 with
    `imu-noise` (fc/src/bin): lying still, gyro noise (standard deviation) 0.10–0.15 °/s and a fixed offset of up to
    0.44 °/s per axis (to subtract at startup), accelerometer noise 0.002 g. Reading all 14 bytes takes 65–80 µs at
