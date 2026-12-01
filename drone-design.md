@@ -150,9 +150,9 @@ far heavier than the drone's real load; re-measure with the real flight code and
    - Airport data enters and leaves the transmitter through **its own USB port** (`/dev/ttyACM0` on Linux), not the
      S.port pin. The USB-serial adapter isn't needed for Airport.
    - The transmitter needs its 6–8.4 V on pin 3 (MT3608 at 7.4 V); USB alone only runs its USB chip.
-   - The USB chip and the S.port pin share the transmitter's input line: anything on S.port must not pull it low. An
-     **unplugged** adapter left on S.port did, and blocked all laptop → drone data. Leave S.port free (or the adapter
-     powered).
+   - Check the receiver's wires at the Pi: receiver TX → pin 10, RX → pin 8. Laptop → drone failed for a long time
+     while drone → laptop worked; re-plugging the receiver's wires at the Pi fixed it (most likely its TX wire wasn't
+     on pin 10). An unpowered adapter left on S.port turned out not to matter (tested).
    - Both radios: same binding phrase, serial protocol AirPort, 9600 baud, set in each one's WiFi page
      (`http://10.0.0.1`, password `expresslrs`).
 4. Motors spin individually from code (**props off**). Check direction and order.
