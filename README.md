@@ -58,5 +58,5 @@ Then copy `target/aarch64-unknown-linux-gnu/release/drone-fc` to the Pi.
 - [ ] Client: gamepad → Sticks → serial
 - [ ] FC: read our protocol from the receiver UART (ELRS Airport mode)
 - [ ] Later, as a fallback: CRSF RC channel frames, to fly with an ordinary ELRS handheld radio
-- [ ] FC: IMU over SPI
+- [x] FC: IMU over SPI (LSM6DSV driver; `imu-noise` reads it at 1 kHz on the Pi and prints noise and timing)
 - [ ] FC: motor output, protections
