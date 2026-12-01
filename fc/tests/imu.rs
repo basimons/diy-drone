@@ -4,7 +4,7 @@
 use drone_fc::imu::{AccelRange, Axes, Config, Error, GyroRange, Lsm6dsv, OutputRate};
 use embedded_hal::delay::DelayNs;
 use embedded_hal::spi::{ErrorKind, ErrorType, Operation, SpiDevice};
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 const WHO_AM_I: usize = 0x0F;
@@ -15,15 +15,26 @@ const CTRL6: usize = 0x15;
 const CTRL8: usize = 0x17;
 const OUT_TEMP_L: usize = 0x20;
 const SW_RESET: u8 = 0x01;
+const IF_INC: u8 = 0x04;
 const READ: u8 = 0x80;
+
+/// What reached the chip, in order: register writes and waits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Step {
+    Write(usize, u8),
+    Wait(u64), // nanoseconds
+}
+
+type Log = Rc<RefCell<Vec<Step>>>;
 
 struct FakeChip {
     registers: [u8; 0x80],
     transactions: Rc<Cell<usize>>, // shared, so a test can count while the driver holds the chip
-    reset_polls_left: usize,       // CTRL3 reads that still show SW_RESET set after a reset
+    log: Log,
+    reset_polls_left: usize, // CTRL3 reads that still show SW_RESET set after a reset
     reset_takes_polls: usize,
     ignores_writes_to: Option<usize>, // a register that won't take a value, like a bad data line
-    fails: bool,
+    fails: Rc<Cell<bool>>,            // shared, so a test can break the bus while the driver holds the chip
 }
 
 impl FakeChip {
@@ -34,10 +45,11 @@ impl FakeChip {
         return FakeChip {
             registers,
             transactions: Rc::default(),
+            log: Log::default(),
             reset_polls_left: 0,
             reset_takes_polls: 2,
             ignores_writes_to: None,
-            fails: false,
+            fails: Rc::default(),
         };
     }
 
@@ -52,6 +64,7 @@ impl FakeChip {
     }
 
     fn write(&mut self, address: usize, value: u8) {
+        self.log.borrow_mut().push(Step::Write(address, value));
         if self.ignores_writes_to == Some(address) {
             return;
         }
@@ -82,7 +95,7 @@ impl ErrorType for FakeChip {
 
 impl SpiDevice for FakeChip {
     fn transaction(&mut self, operations: &mut [Operation<'_, u8>]) -> Result<(), Self::Error> {
-        if self.fails {
+        if self.fails.get() {
             return Err(ErrorKind::Other);
         }
         self.transactions.set(self.transactions.get() + 1);
@@ -112,7 +125,9 @@ impl SpiDevice for FakeChip {
                     for byte in buffer.iter_mut() {
                         // The real chip answers 0x00 to the first read after power-on.
                         *byte = if first_since_power_on { 0 } else { self.read(at) };
-                        at += 1;
+                        if self.registers[CTRL3] & IF_INC != 0 {
+                            at += 1;
+                        }
                     }
                     address = Some(at);
                 }
@@ -126,11 +141,22 @@ impl SpiDevice for FakeChip {
 #[derive(Default)]
 struct FakeDelay {
     waited_ns: u64,
+    log: Log,
+}
+
+impl FakeDelay {
+    fn logging_with(chip: &FakeChip) -> Self {
+        return FakeDelay {
+            waited_ns: 0,
+            log: Rc::clone(&chip.log),
+        };
+    }
 }
 
 impl DelayNs for FakeDelay {
     fn delay_ns(&mut self, ns: u32) {
         self.waited_ns += u64::from(ns);
+        self.log.borrow_mut().push(Step::Wait(u64::from(ns)));
         return;
     }
 }
@@ -156,6 +182,35 @@ fn starts_and_configures_the_chip() {
     );
     assert_eq!(chip.registers[CTRL6], 0x04, "gyro ±2000 °/s");
     assert_eq!(chip.registers[CTRL8], 0x03, "accel ±16 g");
+}
+
+#[test]
+fn stops_resets_sets_ranges_then_starts_measuring_then_settles() {
+    let mut chip = FakeChip::new();
+    chip.reset_takes_polls = 0;
+    let log = Rc::clone(&chip.log);
+    let mut delay = FakeDelay::logging_with(&chip);
+    Lsm6dsv::new(&mut chip, &mut delay, Config::default()).expect("starts");
+    let steps: Vec<Step> = log
+        .borrow()
+        .iter()
+        .copied()
+        .filter(|s| return *s != Step::Wait(1_000_000))
+        .collect();
+    assert_eq!(
+        steps,
+        [
+            Step::Write(CTRL1, 0x00), // measuring off before the reset, as ST's driver does
+            Step::Write(CTRL2, 0x00),
+            Step::Write(CTRL3, SW_RESET),
+            Step::Write(CTRL3, 0x44), // BDU (no half-old values) and IF_INC (burst reads)
+            Step::Write(CTRL6, 0x04),
+            Step::Write(CTRL8, 0x03),
+            Step::Write(CTRL1, 0x0A), // rates last, so the first measurement already has the right ranges
+            Step::Write(CTRL2, 0x0A),
+            Step::Wait(100_000_000), // measured: the first 1-2 ms after switching on read up to 40 °/s lying still
+        ]
+    );
 }
 
 #[test]
@@ -255,16 +310,6 @@ fn waits_for_the_reset_to_finish() {
 }
 
 #[test]
-fn waits_for_the_gyro_to_settle_before_the_first_read() {
-    // Measured on the real chip: the first 1-2 ms after switching on read up to 40 °/s while lying still.
-    let mut chip = FakeChip::new();
-    chip.reset_takes_polls = 0;
-    let mut delay = FakeDelay::default();
-    Lsm6dsv::new(&mut chip, &mut delay, Config::default()).expect("starts");
-    assert!(delay.waited_ns >= 100_000_000, "waited {} ns", delay.waited_ns);
-}
-
-#[test]
 fn a_reset_that_never_finishes_is_an_error() {
     let mut chip = FakeChip::new();
     chip.reset_takes_polls = usize::MAX;
@@ -293,7 +338,7 @@ fn a_setting_the_chip_did_not_keep_is_an_error() {
 #[test]
 fn spi_errors_are_passed_on() {
     let mut chip = FakeChip::new();
-    chip.fails = true;
+    chip.fails.set(true);
     assert!(matches!(
         start(&mut chip, Config::default()),
         Err(Error::Spi(ErrorKind::Other))
@@ -409,6 +454,23 @@ fn full_scale_reaches_the_range() {
     .expect("starts");
     let gyro = imu.read().expect("reads").gyro_dps;
     assert!(gyro.x > 2290.0 && gyro.y < -2290.0, "{gyro:?}"); // 32767 × 0.070, a bit beyond the nominal 2000
+}
+
+#[test]
+fn spi_errors_while_reading_are_passed_on() {
+    let mut chip = FakeChip::new();
+    let fails = Rc::clone(&chip.fails);
+    let mut imu = start(&mut chip, Config::default()).expect("starts");
+    fails.set(true);
+    assert!(matches!(imu.read(), Err(Error::Spi(ErrorKind::Other))));
+}
+
+#[test]
+fn release_gives_the_spi_device_back() {
+    let mut chip = FakeChip::new();
+    let imu = start(&mut chip, Config::default()).expect("starts");
+    let chip = imu.release();
+    assert_eq!(chip.registers[CTRL1], 0x0A);
 }
 
 #[test]

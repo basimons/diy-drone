@@ -190,6 +190,11 @@ impl<S: SpiDevice> Lsm6dsv<S> {
         });
     }
 
+    /// Gives the SPI device back, e.g. to share the bus. The chip keeps measuring.
+    pub fn release(self) -> S {
+        return self.spi;
+    }
+
     /// Back to power-on settings, whatever an earlier run left behind. Measuring off first, as ST's driver does.
     fn reset(&mut self, delay: &mut impl DelayNs) -> Result<(), Error<S::Error>> {
         self.write_register(CTRL1, 0)?;

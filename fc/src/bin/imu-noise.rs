@@ -35,38 +35,43 @@ fn main() -> anyhow::Result<()> {
     println!("IMU ready: {config:?}, SPI {spi_hz} Hz");
 
     if let Err(error) = make_this_thread_realtime(FLIGHT_CORE, PRIORITY) {
-        println!("WARNING: no real-time priority ({error}); run with sudo for true timing");
+        println!("WARNING: not fully real-time ({error}); run with sudo for true timing");
     }
 
-    let steps = seconds * 1000;
-    let mut channels: [Stats; 7] = Default::default(); // gyro x y z, accel x y z, accel length
+    let steps = seconds.checked_mul(1000).context("too many seconds")?;
+    let mut gyro = AxesStats::default();
+    let mut accel = AxesStats::default();
+    let mut accel_length = Stats::default();
     let mut temperature = Stats::default();
     let mut late = Stats::default();
     let mut read_time = Stats::default();
-    let mut repeats = 0u32; // same gyro values as the step before: the chip had no new sample yet
+    let mut missed = 0u32;
+    let mut repeats = 0u32; // all six values as the step before: the chip had no new sample yet
     let mut previous = None;
     let mut ticker = Ticker::new(STEP);
     for _ in 0..steps {
-        late.add(ticker.wait().as_secs_f64() * 1e6);
+        let tick = ticker.wait();
+        late.add(tick.late.as_secs_f64() * 1e6);
+        missed = missed.saturating_add(tick.missed);
         let started = Instant::now();
         let sample = imu.read()?;
         read_time.add(started.elapsed().as_secs_f64() * 1e6);
-        let (g, a) = (sample.gyro_dps, sample.accel_g);
-        let length = (a.x * a.x + a.y * a.y + a.z * a.z).sqrt();
-        for (stats, value) in channels.iter_mut().zip([g.x, g.y, g.z, a.x, a.y, a.z, length]) {
-            stats.add(f64::from(value));
-        }
+        let a = sample.accel_g;
+        gyro.add(sample.gyro_dps);
+        accel.add(a);
+        accel_length.add(f64::from((a.x * a.x + a.y * a.y + a.z * a.z).sqrt()));
         temperature.add(f64::from(sample.temperature_c));
-        if previous == Some(g) {
+        let values = (sample.gyro_dps, sample.accel_g);
+        if previous == Some(values) {
             repeats += 1;
         }
-        previous = Some(g);
+        previous = Some(values);
     }
 
     println!("\n{steps} steps of 1 ms. Average ± spread (standard deviation); the spread is the noise.");
-    for (name, unit, decimals, range) in [("gyro", "°/s", 3, 0..3), ("accel", "g", 4, 3..6)] {
-        for (axis, stats) in ["x", "y", "z"].iter().zip(&channels[range]) {
-            let (mean, spread) = (stats.mean(), stats.spread());
+    for (name, unit, decimals, axes) in [("gyro", "°/s", 3, &gyro), ("accel", "g", 4, &accel)] {
+        for (axis, stats) in [("x", &axes.x), ("y", &axes.y), ("z", &axes.z)] {
+            let (mean, spread) = (stats.mean, stats.spread());
             let (min, min_step, max, max_step) = (stats.min, stats.min_step, stats.max, stats.max_step);
             println!(
                 "  {name} {axis}: {mean:>9.decimals$} ± {spread:.decimals$} {unit}  \
@@ -76,17 +81,19 @@ fn main() -> anyhow::Result<()> {
     }
     println!(
         "  accel length: {:.4} ± {:.4} g (should be about 1.00 lying still)",
-        channels[6].mean(),
-        channels[6].spread()
+        accel_length.mean,
+        accel_length.spread()
     );
-    println!("  temperature: {:.1} °C", temperature.mean());
-    println!("  repeated gyro values: {repeats} of {steps}");
+    println!("  temperature: {:.1} °C", temperature.mean);
+    println!("  repeated samples (no new measurement yet): {repeats} of {steps}");
     println!("Timing, in µs (microseconds):");
-    println!("  woke late:  average {:.1}, worst {:.1}", late.mean(), late.max);
+    println!(
+        "  woke late:  average {:.1}, worst {:.1}; steps missed: {missed}",
+        late.mean, late.max
+    );
     println!(
         "  SPI read:   average {:.1}, worst {:.1}",
-        read_time.mean(),
-        read_time.max
+        read_time.mean, read_time.max
     );
     return Ok(());
 }
@@ -140,15 +147,29 @@ impl Stats {
         return;
     }
 
-    fn mean(&self) -> f64 {
-        return self.mean;
-    }
-
     fn spread(&self) -> f64 {
         return if self.count < 2 {
             0.0
         } else {
             (self.sum_squares / f64::from(self.count - 1)).sqrt()
         };
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[derive(Default)]
+struct AxesStats {
+    x: Stats,
+    y: Stats,
+    z: Stats,
+}
+
+#[cfg(target_os = "linux")]
+impl AxesStats {
+    fn add(&mut self, axes: drone_fc::imu::Axes) {
+        self.x.add(f64::from(axes.x));
+        self.y.add(f64::from(axes.y));
+        self.z.add(f64::from(axes.z));
+        return;
     }
 }
