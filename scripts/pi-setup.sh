@@ -79,6 +79,13 @@ elif ! grep -q 'isolcpus=' "$cmdline"; then
     reboot=true
 fi
 
+# UART0 on GPIO 14/15 (pins 8/10) for the radio receiver, as /dev/ttyAMA0. On a Pi 5, serial0 and its login console
+# are the separate debug connector (ttyAMA10), so they don't need to move.
+if ! grep -q '^dtparam=uart0=on' "$config"; then
+    printf '\n[all]\n# Radio receiver on GPIO 14/15 -> /dev/ttyAMA0\ndtparam=uart0=on\n' | sudo -n tee -a "$config" >/dev/null
+    reboot=true
+fi
+
 if [ "$(sudo -n raspi-config nonint get_spi)" != 0 ]; then
     sudo -n raspi-config nonint do_spi 0 >&2
     reboot=true
@@ -111,6 +118,7 @@ check "RT kernel running ($(uname -r))" "$(uname -v | grep -q PREEMPT_RT && echo
 check "core 3 isolated" "$([ "$(cat /sys/devices/system/cpu/isolated)" = 3 ] && echo true || echo false)"
 check "SPI on (/dev/spidev0.0)" "$([ -e /dev/spidev0.0 ] && echo true || echo false)"
 check "I2C on (/dev/i2c-1)" "$([ -e /dev/i2c-1 ] && echo true || echo false)"
+check "receiver UART on (/dev/ttyAMA0)" "$([ -e /dev/ttyAMA0 ] && echo true || echo false)"
 [ "$ok" = true ]
 EOF
 

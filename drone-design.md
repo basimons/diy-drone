@@ -140,7 +140,11 @@ far heavier than the drone's real load; re-measure with the real flight code and
    0.44 °/s per axis (to subtract at startup), accelerometer noise 0.002 g. Reading all 14 bytes takes 65–80 µs at
    5 MHz SPI (175 µs at 1 MHz); the loop woke at most 5 µs late. The first 1–2 ms after the gyro switches on read up
    to 40 °/s, so the driver waits 100 ms before the first read.
-3. Our protocol through the radios in Airport mode, values shown live; measure throughput with LinkTest (protocol.md §8).
+3. Our protocol through the radios in Airport mode, values shown live; measure throughput with LinkTest (protocol.md §8). Tools: `drone-client send-test` →
+   `link-listen` (README, "Testing the link"). Receiver UART = `/dev/ttyAMA0` (`dtparam=uart0=on`; on a Pi 5
+   `serial0` is the separate debug connector). ExpressLRS suggests 9600 baud for Airport on 2.4 GHz: about 960 bytes
+   per second, and its 64-byte buffer is thrown away whole when it overflows
+   ([expresslrs.org/software/airport](https://www.expresslrs.org/software/airport/)).
 4. Motors spin individually from code (**props off**). Check direction and order.
 5. Protection tests, all props off.
 6. Tethered/held hover test outdoors.

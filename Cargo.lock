@@ -92,9 +92,11 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "drone-common",
+ "drone-link",
  "embedded-hal",
  "libc",
  "linux-embedded-hal",
+ "serialport",
 ]
 
 [[package]]
