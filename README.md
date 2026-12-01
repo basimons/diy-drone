@@ -62,11 +62,12 @@ counting up; `link-listen` prints once a second how many arrived intact, how man
 the last one.
 
 ```sh
-cargo run -p drone-client -- send-test /dev/ttyUSB0 9600 20    # laptop: port, baud, messages per second
+cargo run -p drone-client -- send-test /dev/ttyACM0 9600 20    # laptop: port, baud, messages per second
 ./link-listen /dev/ttyAMA0 9600                                # Pi: build with --bin link-listen, copy over
 ```
 
-Both sides need the same baud rate. Without any hardware, two linked virtual ports stand in for the cable:
+Through the radios (ExpressLRS Airport), the laptop port is the transmitter's own USB port (`/dev/ttyACM0` on Linux;
+see drone-design.md §5, milestone 3). Both sides need the same baud rate. Without any hardware, two linked virtual ports stand in for the cable:
 `socat pty,raw,echo=0,link=/tmp/drone pty,raw,echo=0,link=/tmp/laptop`, then
 `cargo run -p drone-fc --bin link-listen -- /tmp/drone` and `cargo run -p drone-client -- send-test /tmp/laptop`. Restart `socat` too
 when restarting either program: the serial library opens a port exclusively, and on these virtual ports that lasts as
