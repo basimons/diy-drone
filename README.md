@@ -45,8 +45,14 @@ rustup target add aarch64-unknown-linux-gnu
 cargo build -p drone-fc --release --target aarch64-unknown-linux-gnu
 ```
 
-This needs an ARM linker (`gcc-aarch64-linux-gnu`). Alternatively, use
-[`cross`](https://github.com/cross-rs/cross) (needs Docker) with the same arguments.
+This needs an ARM linker (`gcc-aarch64-linux-gnu`). Without one, use Zig as the linker (no containers needed):
+
+```sh
+python3 -m pip install --user ziglang && cargo install cargo-zigbuild
+cargo zigbuild -p drone-fc --release --target aarch64-unknown-linux-gnu
+```
+
+Or [`cross`](https://github.com/cross-rs/cross) (needs a working Docker/Podman) with the same arguments.
 Then copy `target/aarch64-unknown-linux-gnu/release/drone-fc` to the Pi.
 
 ## Status
